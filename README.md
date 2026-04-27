@@ -50,6 +50,12 @@ php artisan migrate:fresh --seed
 php artisan serve
 ```
 
+9. Start the queue worker so background email and rating jobs are processed:
+
+```bash
+php artisan queue:work
+```
+
 ## Seeded Accounts
 
 - Founder: `founder@hirehub.test` / `password`
@@ -152,6 +158,15 @@ The N+1 problem was reproduced and documented with automated tests.
 - `GET /api/bids/{id}` for a pending bid: `12` queries
 
 The bid-details endpoint intentionally lazy-loads extra project context only for accepted bids, because accepted freelancers need the heavier project payload while pending/rejected bidders do not.
+
+## Scalability Upgrade Notes
+
+- `GET /api/projects` is cached for a short TTL and invalidated immediately after publishing a project or moving a project out of the open state.
+- `GET /api/freelancers` list responses are cached and invalidated when freelancer availability/profile list data changes, and again after freelancer rating recalculation jobs finish.
+- Project-published, bid-accepted, and automatic bid-rejection emails are dispatched to background jobs instead of blocking the API response.
+- Freelancer rating recalculation runs as a queued job after each new freelancer review and refreshes the cached rating snapshot.
+- The current local setup keeps `database` drivers for cache and queue so the project works out of the box. In a real production environment, `redis` is the preferred driver for both because it provides lower latency and better concurrency.
+- Failed jobs are stored through Laravel's failed jobs pipeline, and the mail/rating jobs use retries with backoff to handle temporary outages such as a mail server interruption.
 
 ## SOLID / Architecture Notes
 

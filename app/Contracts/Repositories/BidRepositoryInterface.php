@@ -3,6 +3,7 @@
 namespace App\Contracts\Repositories;
 
 use App\Models\Bid;
+use Illuminate\Support\Collection;
 
 interface BidRepositoryInterface
 {
@@ -14,5 +15,5 @@ interface BidRepositoryInterface
 
     public function markRejected(Bid $bid): Bid;
 
-    public function rejectOtherProjectBids(Bid $acceptedBid): int;
+    public function rejectOtherProjectBids(Bid $acceptedBid): Collection;
 }

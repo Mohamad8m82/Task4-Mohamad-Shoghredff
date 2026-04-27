@@ -3,15 +3,19 @@
 namespace App\Providers;
 
 use App\Contracts\Notifications\BidNotifierInterface;
+use App\Contracts\Notifications\ProjectNotifierInterface;
 use App\Contracts\Repositories\BidRepositoryInterface;
 use App\Contracts\Repositories\ProjectRepositoryInterface;
 use App\Contracts\Services\BidServiceInterface;
 use App\Models\Bid;
 use App\Models\Project;
+use App\Models\Review;
 use App\Models\User;
-use App\Notifications\NullBidNotifier;
+use App\Notifications\QueuedBidNotifier;
+use App\Notifications\QueuedProjectNotifier;
+use App\Observers\ReviewObserver;
+use App\Repositories\CachedProjectRepository;
 use App\Repositories\EloquentBidRepository;
-use App\Repositories\EloquentProjectRepository;
 use App\Services\BidService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -27,9 +31,10 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(BidRepositoryInterface::class, EloquentBidRepository::class);
-        $this->app->bind(ProjectRepositoryInterface::class, EloquentProjectRepository::class);
+        $this->app->bind(ProjectRepositoryInterface::class, CachedProjectRepository::class);
         $this->app->bind(BidServiceInterface::class, BidService::class);
-        $this->app->bind(BidNotifierInterface::class, NullBidNotifier::class);
+        $this->app->bind(BidNotifierInterface::class, QueuedBidNotifier::class);
+        $this->app->bind(ProjectNotifierInterface::class, QueuedProjectNotifier::class);
     }
 
     /**
@@ -46,6 +51,8 @@ class AppServiceProvider extends ServiceProvider
             'freelancer' => User::class,
             'project' => Project::class,
         ]);
+
+        Review::observe(ReviewObserver::class);
 
         Gate::define('viewFounderStats', fn (User $user): bool => $user->is_founder);
         Gate::define('viewBid', fn (User $user, Bid $bid): bool => in_array($user->id, [$bid->freelancer_id, $bid->project->client_id], true));

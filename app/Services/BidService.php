@@ -10,6 +10,7 @@ use App\Enums\ProjectStatus;
 use App\Models\Bid;
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -19,6 +20,7 @@ class BidService implements BidServiceInterface
         private readonly BidRepositoryInterface $bids,
         private readonly BidNotifierInterface $notifier,
         private readonly AttachmentService $attachments,
+        private readonly MarketplaceCacheService $cache,
     ) {}
 
     public function create(Project $project, User $freelancer, array $payload): Bid
@@ -51,19 +53,21 @@ class BidService implements BidServiceInterface
             ]);
         }
 
-        $acceptedBid = DB::transaction(function () use ($bid): Bid {
+        [$acceptedBid, $rejectedBids] = DB::transaction(function () use ($bid): array {
             $acceptedBid = $this->bids->markAccepted($bid);
 
-            $this->bids->rejectOtherProjectBids($acceptedBid);
+            $rejectedBids = $this->bids->rejectOtherProjectBids($acceptedBid);
 
             $acceptedBid->project->update([
                 'status' => ProjectStatus::IN_PROGRESS,
             ]);
 
-            return $acceptedBid;
+            return [$acceptedBid, $rejectedBids];
         });
 
+        $this->cache->invalidateOpenProjects();
         $this->notifier->bidAccepted($acceptedBid);
+        $this->notifier->bidsAutomaticallyRejected($rejectedBids);
 
         return $this->bids->findDetails($acceptedBid);
     }

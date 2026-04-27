@@ -11,7 +11,9 @@ use App\Models\Project;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\BidService;
+use App\Services\MarketplaceCacheService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 use Mockery;
 use Tests\TestCase;
 
@@ -29,7 +31,8 @@ class BidServiceTest extends TestCase
         $repository = Mockery::mock(BidRepositoryInterface::class);
         $notifier = Mockery::mock(BidNotifierInterface::class);
         $attachments = Mockery::mock(AttachmentService::class);
-        $service = new BidService($repository, $notifier, $attachments);
+        $cache = Mockery::mock(MarketplaceCacheService::class);
+        $service = new BidService($repository, $notifier, $attachments, $cache);
 
         $project = new Project(['id' => 10]);
         $project->id = 10;
@@ -72,7 +75,8 @@ class BidServiceTest extends TestCase
         $repository = Mockery::mock(BidRepositoryInterface::class);
         $notifier = Mockery::mock(BidNotifierInterface::class);
         $attachments = Mockery::mock(AttachmentService::class);
-        $service = new BidService($repository, $notifier, $attachments);
+        $cache = Mockery::mock(MarketplaceCacheService::class);
+        $service = new BidService($repository, $notifier, $attachments, $cache);
 
         $pendingBid = Mockery::mock(Bid::class)->makePartial();
         $pendingBid->status = BidStatus::PENDING;
@@ -90,8 +94,10 @@ class BidServiceTest extends TestCase
             ->andReturnUsing(fn (callable $callback) => $callback());
 
         $repository->shouldReceive('markAccepted')->once()->with($pendingBid)->andReturn($acceptedBid);
-        $repository->shouldReceive('rejectOtherProjectBids')->once()->with($acceptedBid)->andReturn(2);
+        $repository->shouldReceive('rejectOtherProjectBids')->once()->with($acceptedBid)->andReturn(new Collection);
+        $cache->shouldReceive('invalidateOpenProjects')->once();
         $notifier->shouldReceive('bidAccepted')->once()->with($acceptedBid);
+        $notifier->shouldReceive('bidsAutomaticallyRejected')->once()->with(Mockery::type(Collection::class));
         $repository->shouldReceive('findDetails')->once()->with($acceptedBid)->andReturn($acceptedBid);
 
         $result = $service->accept($pendingBid);

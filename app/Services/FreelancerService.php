@@ -11,24 +11,30 @@ use Illuminate\Support\Facades\Storage;
 
 class FreelancerService
 {
+    public function __construct(
+        private readonly MarketplaceCacheService $cache,
+    ) {}
+
     public function paginateDirectory(array $filters, int $perPage = 15): LengthAwarePaginator
     {
-        return User::query()
-            ->freelancers()
-            ->active()
-            ->verified()
-            ->with([
-                'city.country',
-                'freelancerProfile',
-            ])
-            ->withAvg('receivedReviews', 'rating')
-            ->withCount([
-                'awardedProjects as projects_count',
-            ])
-            ->when($filters['available_now'] ?? false, fn (Builder $query) => $query->availableNow())
-            ->when(($filters['sort'] ?? null) === 'top_rated', fn (Builder $query) => $query->topRated(), fn (Builder $query) => $query->latest())
-            ->paginate($perPage)
-            ->withQueryString();
+        return $this->cache->rememberFreelancers($filters, function () use ($filters, $perPage): LengthAwarePaginator {
+            return User::query()
+                ->freelancers()
+                ->active()
+                ->verified()
+                ->with([
+                    'city.country',
+                    'freelancerProfile',
+                ])
+                ->withAvg('receivedReviews', 'rating')
+                ->withCount([
+                    'awardedProjects as projects_count',
+                ])
+                ->when($filters['available_now'] ?? false, fn (Builder $query) => $query->availableNow())
+                ->when(($filters['sort'] ?? null) === 'top_rated', fn (Builder $query) => $query->topRated(), fn (Builder $query) => $query->latest())
+                ->paginate($perPage)
+                ->withQueryString();
+        });
     }
 
     public function findDetails(User|int $freelancer): User
@@ -86,6 +92,8 @@ class FreelancerService
             $profile->fill($payload)->save();
         });
 
+        $this->cache->invalidateFreelancers();
+
         return $this->current($user);
     }
 
@@ -115,6 +123,8 @@ class FreelancerService
                 'skills_summary' => $skillNames,
             ]);
         });
+
+        $this->cache->invalidateFreelancers();
 
         return $this->current($user);
     }

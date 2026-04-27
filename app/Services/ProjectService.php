@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\Notifications\ProjectNotifierInterface;
 use App\Contracts\Repositories\ProjectRepositoryInterface;
 use App\Models\Project;
 use App\Models\User;
@@ -12,6 +13,8 @@ class ProjectService
     public function __construct(
         private readonly AttachmentService $attachments,
         private readonly ProjectRepositoryInterface $projects,
+        private readonly ProjectNotifierInterface $notifier,
+        private readonly MarketplaceCacheService $cache,
     ) {}
 
     public function create(User $client, array $payload): Project
@@ -31,6 +34,9 @@ class ProjectService
 
             return $project;
         });
+
+        $this->cache->invalidateOpenProjects();
+        $this->notifier->projectPublished($project);
 
         return $this->projects->findDetails($project);
     }

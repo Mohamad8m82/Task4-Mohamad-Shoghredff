@@ -12,4 +12,6 @@ class NullBidNotifier implements BidNotifierInterface
     public function bidAccepted(Bid $bid): void {}
 
     public function bidRejected(Bid $bid): void {}
+
+    public function bidsAutomaticallyRejected(iterable $bids): void {}
 }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AvailabilityStatus;
 use App\Enums\BidStatus;
 use App\Enums\UserRole;
+use App\Support\MarketplaceCacheKeys;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -97,6 +99,12 @@ class User extends Authenticatable
     {
         return Attribute::make(
             get: function (): ?float {
+                $cachedAverage = Cache::get(MarketplaceCacheKeys::freelancerRating($this->getKey()));
+
+                if (is_array($cachedAverage) && array_key_exists('average', $cachedAverage)) {
+                    return $cachedAverage['average'];
+                }
+
                 $average = $this->getAttribute('received_reviews_avg_rating');
 
                 if ($average !== null) {

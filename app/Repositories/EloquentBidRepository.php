@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Contracts\Repositories\BidRepositoryInterface;
 use App\Enums\BidStatus;
 use App\Models\Bid;
+use Illuminate\Support\Collection;
 
 class EloquentBidRepository implements BidRepositoryInterface
 {
@@ -47,16 +48,27 @@ class EloquentBidRepository implements BidRepositoryInterface
         return $bid->refresh();
     }
 
-    public function rejectOtherProjectBids(Bid $acceptedBid): int
+    public function rejectOtherProjectBids(Bid $acceptedBid): Collection
     {
-        return Bid::query()
+        $query = Bid::query()
             ->where('project_id', $acceptedBid->project_id)
             ->whereKeyNot($acceptedBid->getKey())
-            ->where('status', BidStatus::PENDING)
+            ->where('status', BidStatus::PENDING);
+
+        $rejectedBidIds = $query->pluck('id');
+
+        if ($rejectedBidIds->isEmpty()) {
+            return collect();
+        }
+
+        Bid::query()
+            ->whereKey($rejectedBidIds)
             ->update([
                 'status' => BidStatus::REJECTED,
                 'rejected_at' => now(),
                 'updated_at' => now(),
             ]);
+
+        return Bid::query()->whereKey($rejectedBidIds)->get();
     }
 }
